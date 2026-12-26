@@ -192,32 +192,6 @@ body.p #fps{display:block}
 }
 .ops-strip button.on{border-color:#e0b565;background:#332b12;color:#fff}
 .ops-strip canvas{display:block;width:36px;height:44px;margin:0 auto 3px}
-.pm-net{
-  display:flex;flex-direction:column;gap:7px;padding:10px 12px;
-  background:rgba(15,13,5,.78);border:2px solid rgba(199,151,46,.32);border-radius:10px;
-}
-.pm-net-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.pm-net-label{font:800 12px var(--display);letter-spacing:.12em;text-transform:uppercase;color:#c9982c}
-.net-badge{
-  font:800 10px var(--display);letter-spacing:.12em;text-transform:uppercase;
-  padding:2px 8px;border-radius:3px;border:1px solid #6b6450;color:#b8b099;background:#1c1a12;
-}
-.net-badge.on{border-color:#5eb85e;color:#93e693;background:#132615}
-.pm-net-row{display:flex;gap:8px;align-items:stretch}
-.net-input{
-  flex:1;min-width:0;appearance:none;background:#d2d4d5;color:#11100b;
-  border:2px solid #6b531c;border-radius:8px;padding:7px 10px;
-  font:800 13px var(--display);letter-spacing:.08em;text-transform:uppercase;
-}
-.net-input.url{font:600 12px var(--ui);letter-spacing:.01em;text-transform:none}
-.net-btn{
-  appearance:none;cursor:pointer;flex:0 0 auto;
-  background:#2d2611;color:#f2d179;border:2px solid #7d6220;border-radius:8px;
-  padding:0 12px;font:800 12px var(--display);letter-spacing:.1em;text-transform:uppercase;
-}
-.net-btn:hover{background:#3c3317;border-color:#e8ba4d}
-.net-btn.on{background:#3a1d19;border-color:#b8584a;color:#ffd0c8}
-.net-note{font-size:11px;color:#a59563;margin:0;line-height:1.3}
 
 /* Graphics Settings Panel (#gfx-settings) */
 #gfx-settings{
@@ -420,21 +394,20 @@ kbd{
         <input id="bot-num" class="pill-input" type="number" min="0" max="12" step="1" value="6">
         <p class="pm-note" id="bot-note">Spawns 6 hostile operatives (0–12).</p>
       </div>
-      <div class="pm-net">
-        <div class="pm-net-head">
-          <span class="pm-net-label">Multiplayer (Optional)</span>
-          <span id="net-badge" class="net-badge">OFFLINE</span>
-        </div>
-        <div class="pm-net-row">
-          <input id="net-room" class="net-input" type="text" maxlength="24" placeholder="ROOM CODE" autocomplete="off" spellcheck="false">
-          <button id="net-toggle" class="net-btn" type="button">Connect</button>
-        </div>
-        <input id="net-url" class="net-input url" type="text" maxlength="200" placeholder="WS URL (e.g. ws://localhost:3001)" autocomplete="off" spellcheck="false">
-        <p class="net-note" id="net-note">Offline bot mode active.</p>
-      </div>
       <div class="pm-ops-row">
         <span class="pm-ops-label">Operative</span>
         <div id="ops" class="ops-strip"></div>
+      </div>
+      <div class="pm-ops-row" id="online-panel">
+        <span class="pm-ops-label">Online Room</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <input id="ws-url" class="pill-input" type="text" value="ws://localhost:8080" style="flex:1 1 160px;padding:7px 10px;font-size:13px;border-radius:8px">
+          <input id="room-code" class="pill-input" type="text" value="YARD-1" style="width:92px;padding:7px 10px;font-size:13px;border-radius:8px">
+          <button id="join-room-btn" class="pm-back" type="button" style="padding:7px 12px">Join</button>
+          <span id="net-status" style="font-size:12px;color:#a59563">OFFLINE</span>
+        </div>
+      </div>
+      </div>
       </div>
     </div>
   </div>
@@ -587,14 +560,12 @@ const DIFF={
 };
 
 const defaultRT=(()=>{try{const gl=R.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info');const ren=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'';return !/intel|hd graphics|uhd|llvmpipe|swiftshader|basic render/i.test(ren)}catch{return false}})();
-const cfg={sens:1,vol:.5,cap:true,low:false,shadows:true,rt:defaultRT,fg:false,texQ:512,op:0,map:'expanded',diff:'medium',botCount:6,roomCode:'',wsUrl:''};
+const cfg={sens:1,vol:.5,cap:true,low:false,shadows:true,rt:defaultRT,fg:false,texQ:512,op:0,map:'expanded',diff:'medium',botCount:6};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('yardline')))}catch{}
 if(!MAPS[cfg.map])cfg.map='expanded';
 if(!DIFF[cfg.diff])cfg.diff='medium';
 if(![256,512,1024].includes(+cfg.texQ))cfg.texQ=512;else cfg.texQ=+cfg.texQ;
 cfg.botCount=Math.max(0,Math.min(12,Math.round(Number.isFinite(+cfg.botCount)?+cfg.botCount:6)));
-cfg.roomCode=String(cfg.roomCode||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'').slice(0,24);
-cfg.wsUrl=String(cfg.wsUrl||'').trim().slice(0,200);
 function saveCfg(){try{localStorage.setItem('yardline',JSON.stringify(cfg))}catch{}}
 function applyShadowCfg(){R.shadowMap.enabled=!!cfg.shadows;sunLight.castShadow=!!cfg.shadows;R.shadowMap.needsUpdate=true}
 applyShadowCfg();
@@ -2161,7 +2132,6 @@ function revive(){
   life=100;heal=hcd=hurtT=down=0;meds=Math.max(meds,2);
   for(const q of S)if(q){q.ammo=G[q.i][6];q.res=G[q.i][7]}
   bots.forEach(spot);tp.fill(0);tg.attributes.position.needsUpdate=true;$('dead').style.display='none';health();hud();
-  if(typeof net!=='undefined'&&net.connected)net.send({type:'respawn',id:net.id,room:net.room});
 }
 
 const rg=$('radar').getContext('2d');
@@ -2169,7 +2139,6 @@ function radar(){
   rg.clearRect(0,0,128,128);rg.save();rg.translate(64,64);rg.rotate(P.yaw);rg.scale(.78,.78);rg.translate(-P.x,-P.z);
   rg.fillStyle='#ffffff58';for(const[x,z,w,d]of W)rg.fillRect(x-w/2,z-d/2,w,d);
   rg.fillStyle='#ff5a40';for(let i=0;i<cfg.botCount;i++){const b=bots[i];if(!b.dead)rg.fillRect(b.x-1.3,b.z-1.3,2.6,2.6)}
-  if(typeof remotePeers!=='undefined'&&remotePeers.size){rg.fillStyle='#4db8ff';for(const rp of remotePeers.values())if(rp.hp>0)rg.fillRect(rp.x-1.5,rp.z-1.5,3,3)}
   rg.fillStyle='#7ed37e';for(let i=0;i<6;i++)if(!ready_[i])rg.fillRect(spots[i][0]-1,spots[i][1]-1,2,2);
   rg.fillStyle='#ffd23a';for(const d of drops)if(d.w>=0)rg.fillRect(d.m.position.x-1,d.m.position.z-1,2,2);
   rg.restore();rg.fillStyle='#fff';rg.fillRect(61,61,6,6);
@@ -2225,342 +2194,15 @@ const ray=new T.Ray(),bb=new T.Box3(),hp=new T.Vector3(),aimDir=new T.Vector3();
 let bloom=0,gapPx=0,moveNow=false;
 const spread=d=>(d[10]*(d[11]>1?1:1-ads)+bloom*(1-ads*.7))*(moveNow?1.35:1)*(1-.35*cr);
 function shoot(){soundToast();const a=S[cur],d=G[a.i];a.ammo--;cool=d[4];kv=Math.min(kv+d[9]*73,165);flashT=.045;flash.rotation.z=Math.random()*7;flash.scale.setScalar(.75+Math.random()*.6);{const v=viewmodelRoot.position;brass.spawn(v.x+.04,v.y+.03,v.z,.7+Math.random()*.4,.6+Math.random()*.4,.1,.45)}gunSound(d[15]);if(d[15]==='shotgun'||d[15]==='awp'){clack(1100,.8,d[4]*.35);clack(1800,.8,d[4]*.6)}
-ray.origin.copy(cam.position);cam.getWorldDirection(aimDir);const sp=spread(d),hits=new Map(),remoteHits=new Map();let head=false,lastEnd=null;
+ray.origin.copy(cam.position);cam.getWorldDirection(aimDir);const sp=spread(d),hits=new Map();let head=false;
 for(let n=0;n<d[11];n++){ray.direction.copy(aimDir);ray.direction.x+=(Math.random()-.5)*sp;ray.direction.y+=(Math.random()-.5)*sp;ray.direction.z+=(Math.random()-.5)*sp;ray.direction.normalize();
-let best=groundHit(ray.origin,ray.direction,220),who=null,rWho=null,crit=false;for(const b of all)if(ray.intersectBox(b,hp))best=Math.min(best,hp.distanceTo(ray.origin));
-for(let i=0;i<cfg.botCount;i++){const b=bots[i];if(b.dead)continue;for(const[lo,hi,r,c]of[[0,1.48,.36,false],[1.48,1.88,.19,true]]){bb.min.set(b.x-r,b.y+lo,b.z-r);bb.max.set(b.x+r,b.y+hi,b.z+r);if(ray.intersectBox(bb,hp)){const t=hp.distanceTo(ray.origin);if(t<best){best=t;who=b;rWho=null;crit=c}}}}
-if(typeof remotePeers!=='undefined'&&remotePeers.size){for(const rp of remotePeers.values()){if(rp.hp<=0)continue;for(const[lo,hi,r,c]of[[0,1.48,.36,false],[1.48,1.88,.19,true]]){bb.min.set(rp.x-r,rp.y+lo,rp.z-r);bb.max.set(rp.x+r,rp.y+hi,rp.z+r);if(ray.intersectBox(bb,hp)){const t=hp.distanceTo(ray.origin);if(t<best){best=t;who=null;rWho=rp;crit=c}}}}}
-const endDist=Math.min(best,210),hx=ray.origin.x+ray.direction.x*endDist,hy=ray.origin.y+ray.direction.y*endDist,hz_=ray.origin.z+ray.direction.z*endDist;
-if(best<210){for(let k_=0;k_<2;k_++)sparks.spawn(hx,hy,hz_,Math.random()-.5,.4+Math.random(),Math.random()-.5,.22,(who||rWho)?blood:dust)}
-lastEnd=[hx,hy,hz_];
-if(who){hits.set(who,(hits.get(who)||0)+d[3]*(crit?(d[11]>1?1.5:2.5):1));head||=crit}
-else if(rWho){const dmg=d[3]*(crit?(d[11]>1?1.5:2.5):1);const prev=remoteHits.get(rWho)||{dmg:0,head:false,end:lastEnd};prev.dmg+=dmg;prev.head||=crit;prev.end=lastEnd;remoteHits.set(rWho,prev);head||=crit}}
+let best=groundHit(ray.origin,ray.direction,220),who=null,crit=false;for(const b of all)if(ray.intersectBox(b,hp))best=Math.min(best,hp.distanceTo(ray.origin));
+for(let i=0;i<cfg.botCount;i++){const b=bots[i];if(b.dead)continue;for(const[lo,hi,r,c]of[[0,1.48,.36,false],[1.48,1.88,.19,true]]){bb.min.set(b.x-r,b.y+lo,b.z-r);bb.max.set(b.x+r,b.y+hi,b.z+r);if(ray.intersectBox(bb,hp)){const t=hp.distanceTo(ray.origin);if(t<best){best=t;who=b;crit=c}}}}
+if(best<210){const hx=ray.origin.x+ray.direction.x*best,hy=ray.origin.y+ray.direction.y*best,hz_=ray.origin.z+ray.direction.z*best;for(let k_=0;k_<2;k_++)sparks.spawn(hx,hy,hz_,Math.random()-.5,.4+Math.random(),Math.random()-.5,.22,who?blood:dust)}
+if(who){hits.set(who,(hits.get(who)||0)+d[3]*(crit?(d[11]>1?1.5:2.5):1));head||=crit}}
 for(const[b,dmg]of hits){b.hp-=dmg;b.hit=.09;hitT=.12;if(b.hp<=0){b.dead=2.5;addDrop(b.w,b.x+.6,b.z,G[b.w][6],G[b.w][6]);score+=head?150:100;note('You eliminated a hostile'+(head?' (headshot)':''));money+=head?500:300;if(cfg.botCount>0&&++kills%cfg.botCount===0){money+=1000;for(const q of S)if(q){q.ammo=G[q.i][6];q.res=G[q.i][7]}}money=Math.min(money,16000)}}
-if(typeof net!=='undefined'&&net.connected){
-  const orig=[cam.position.x,cam.position.y-.08,cam.position.z];
-  if(remoteHits.size){
-    for(const[rp,info]of remoteHits){
-      rp.hitFlash=.11;hitT=.12;
-      net.sendShot(orig,info.end,rp.id,info.dmg,info.head,d[15]);
-      if(rp.hp>0&&rp.hp-info.dmg<=0){score+=info.head?150:100;money=Math.min(16000,money+(info.head?500:300));note('Eliminated '+rp.label+(info.head?' (headshot)':''))}
-      rp.hp=Math.max(0,rp.hp-info.dmg);
-    }
-  }else if(lastEnd){
-    net.sendShot(orig,lastEnd,null,0,false,d[15]);
-  }
-}
-bloom=Math.min(.05,bloom+d[9]*.006);if(hits.size||remoteHits.size)hitSound(head);
+bloom=Math.min(.05,bloom+d[9]*.006);if(hits.size)hitSound(head);
 const rc=(1-ads*.35)*(1-cr*.3)*d[9];P.pit=Math.min(1.5,P.pit+.022*rc);P.yaw+=(Math.random()-.5)*.016*rc;if(!a.ammo)reload();hud()}
-
-// Optional WebSocket Multiplayer (NetClient + lightweight articulated remote silhouettes + tracers)
-const REMOTE_TR_MAX=16;
-const remoteTrPos=new Float32Array(REMOTE_TR_MAX*6),remoteTrLife=new Float32Array(REMOTE_TR_MAX);
-let remoteTrIdx=0;
-const remoteTrGeo=new T.BufferGeometry();
-remoteTrGeo.setAttribute('position',new T.BufferAttribute(remoteTrPos,3));
-const remoteTrLines=new T.LineSegments(remoteTrGeo,new T.LineBasicMaterial({color:0xffdf78}));
-remoteTrLines.frustumCulled=false;scene.add(remoteTrLines);
-function spawnRemoteTracer(o_,e_){
-  if(!o_||!e_)return;
-  const i=remoteTrIdx*6;
-  remoteTrPos[i]=o_[0];remoteTrPos[i+1]=o_[1];remoteTrPos[i+2]=o_[2];
-  remoteTrPos[i+3]=e_[0];remoteTrPos[i+4]=e_[1];remoteTrPos[i+5]=e_[2];
-  remoteTrLife[remoteTrIdx]=.08;
-  remoteTrIdx=(remoteTrIdx+1)%REMOTE_TR_MAX;
-  remoteTrGeo.attributes.position.needsUpdate=true;
-}
-function stepRemoteTracers(dt){
-  let dirty=false;
-  for(let i=0;i<REMOTE_TR_MAX;i++){
-    if(remoteTrLife[i]>0){
-      remoteTrLife[i]-=dt;
-      if(remoteTrLife[i]<=0){remoteTrPos.fill(0,i*6,i*6+6);dirty=true}
-    }
-  }
-  if(dirty)remoteTrGeo.attributes.position.needsUpdate=true;
-}
-
-const rpTorsoGeo=new T.BoxGeometry(.44,.62,.24);
-const rpHeadGeo=new T.BoxGeometry(.28,.28,.28);
-const rpLimbGeo=new T.BoxGeometry(.16,.66,.16);
-const rpArmGeo=new T.BoxGeometry(.14,.56,.14);
-const rpBlobGeo=new T.CircleGeometry(.42,10).rotateX(-Math.PI/2);
-const rpBlobMat=new T.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false});
-const rpBodyMat=new T.MeshLambertMaterial({color:0x3f6e96});
-const rpHitMat=new T.MeshBasicMaterial({color:0xe04838});
-const rpHeadMat=new T.MeshLambertMaterial({color:0xd8a882});
-const rpLimbMat=new T.MeshLambertMaterial({color:0x2a3d4f});
-const remotePeers=new Map();
-
-function makePeerTag(label){
-  const c=document.createElement('canvas');c.width=128;c.height=32;
-  const ctx=c.getContext('2d');
-  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
-  const spr_=new T.Sprite(new T.SpriteMaterial({map:tex,depthTest:false,transparent:true}));
-  spr_.scale.set(1.35,.34,1);spr_.position.set(0,2.22,0);
-  const draw=(hp)=>{
-    ctx.clearRect(0,0,128,32);
-    ctx.fillStyle='rgba(12,16,20,.78)';ctx.fillRect(10,2,108,26);
-    ctx.fillStyle='#dce8f4';ctx.font='bold 12px monospace';ctx.textAlign='center';
-    ctx.fillText(label.slice(0,10),64,16);
-    ctx.fillStyle='rgba(255,255,255,.18)';ctx.fillRect(18,21,92,4);
-    ctx.fillStyle=hp>35?'#7ed37e':'#e05848';ctx.fillRect(18,21,92*Math.max(0,Math.min(1,hp/100)),4);
-    tex.needsUpdate=true;
-  };
-  draw(100);
-  return{sprite:spr_,tex,draw};
-}
-function ensureRemotePeer(id,label){
-  if(!id||id===net.id)return null;
-  let rp=remotePeers.get(id);
-  if(rp)return rp;
-  const root=new T.Group();
-  const bodyM=new T.Mesh(rpTorsoGeo,rpBodyMat);bodyM.position.set(0,1.18,0);
-  const headM=new T.Mesh(rpHeadGeo,rpHeadMat);headM.position.set(0,1.66,0);
-  const legL=new T.Mesh(rpLimbGeo,rpLimbMat);legL.position.set(-.13,.52,0);
-  const legR=new T.Mesh(rpLimbGeo,rpLimbMat);legR.position.set(.13,.52,0);
-  const armLP=new T.Group();armLP.position.set(-.29,1.42,0);
-  const armLM=new T.Mesh(rpArmGeo,rpLimbMat);armLM.position.set(0,-.22,0);armLP.add(armLM);
-  const armRP=new T.Group();armRP.position.set(.29,1.42,0);
-  const armRM=new T.Mesh(rpArmGeo,rpLimbMat);armRM.position.set(0,-.22,0);armRP.add(armRM);
-  const gunM=new T.Mesh(buildWeaponMesh('ak47','npc'),vmat);
-  gunM.position.set(.06,1.26,-.32);gunM.rotation.set(0,Math.PI,0);
-  const blobM=new T.Mesh(rpBlobGeo,rpBlobMat);blobM.position.set(0,.04,0);
-  const tag=makePeerTag(label||id.slice(0,8).toUpperCase());
-  root.add(blobM,legL,legR,bodyM,headM,armLP,armRP,gunM,tag.sprite);
-  scene.add(root);
-  rp={
-    id,label:label||id.slice(0,8).toUpperCase(),
-    root,bodyM,headM,legL,legR,armLP,armRP,gunM,blobM,tag,
-    x:0,y:0,z:0,yaw:0,pitch:0,
-    tx:0,ty:0,tz:0,tyaw:0,tpitch:0,
-    weaponId:'ak47',reloading:false,hp:100,lastHp:100,
-    gait:0,phase:0,hitFlash:0,hasPos:false,lastSeen:performance.now()
-  };
-  remotePeers.set(id,rp);
-  return rp;
-}
-function removeRemotePeer(id){
-  const rp=remotePeers.get(id);if(!rp)return;
-  scene.remove(rp.root);
-  rp.tag.tex.dispose();rp.tag.sprite.material.dispose();
-  remotePeers.delete(id);
-}
-function clearRemotePeers(){
-  for(const id of[...remotePeers.keys()])removeRemotePeer(id);
-}
-function applyIncomingState(m){
-  if(!m||!m.id||m.id===net.id)return;
-  const rp=ensureRemotePeer(m.id,m.name);if(!rp)return;
-  if(Array.isArray(m.pos)){
-    const nx=+m.pos[0]||0,ny=+m.pos[1]||0,nz=+m.pos[2]||0;
-    if(!rp.hasPos||Math.hypot(nx-rp.x,nz-rp.z)>12){rp.x=nx;rp.y=ny;rp.z=nz;rp.hasPos=true}
-    rp.tx=nx;rp.ty=ny;rp.tz=nz;
-  }
-  if(Number.isFinite(+m.yaw))rp.tyaw=+m.yaw;
-  if(Number.isFinite(+m.pitch))rp.tpitch=+m.pitch;
-  if(typeof m.weaponId==='string'&&m.weaponId!==rp.weaponId&&G.some(g=>g[15]===m.weaponId)){
-    rp.weaponId=m.weaponId;rp.gunM.geometry=buildWeaponMesh(m.weaponId,'npc');
-  }
-  rp.reloading=!!m.reloading;
-  if(Number.isFinite(+m.hp))rp.hp=Math.max(0,Math.min(100,+m.hp));
-  rp.lastSeen=performance.now();
-}
-function updateRemotePlayers(dt){
-  stepRemoteTracers(dt);
-  if(!remotePeers.size)return;
-  const alpha=1-Math.exp(-14*dt),now=performance.now();
-  for(const[id,rp]of remotePeers){
-    if(now-rp.lastSeen>15000){removeRemotePeer(id);continue}
-    const px=rp.x,pz=rp.z;
-    rp.x+=(rp.tx-rp.x)*alpha;rp.y+=(rp.ty-rp.y)*alpha;rp.z+=(rp.tz-rp.z)*alpha;
-    const dyaw=Math.atan2(Math.sin(rp.tyaw-rp.yaw),Math.cos(rp.tyaw-rp.yaw));
-    rp.yaw+=dyaw*alpha;rp.pitch+=(rp.tpitch-rp.pitch)*alpha;
-    const spd=Math.hypot(rp.x-px,rp.z-pz)/Math.max(.008,dt);
-    const moving=Math.min(1,spd/4);
-    rp.gait+=(moving-rp.gait)*(1-Math.exp(-10*dt));
-    rp.phase+=dt*(rp.gait*9+.2);
-    const swing=Math.sin(rp.phase)*.55*rp.gait;
-    const dead=rp.hp<=0;
-    rp.root.position.set(rp.x,rp.y,rp.z);
-    rp.root.rotation.set(dead?-1.45:0,rp.yaw+Math.PI,0);
-    rp.blobM.visible=!dead;
-    rp.legL.rotation.x=swing;rp.legR.rotation.x=-swing;
-    const relTilt=rp.reloading?.32:0;
-    rp.armLP.rotation.set(-.95+rp.pitch*.5+relTilt,0,.18);
-    rp.armRP.rotation.set(-1.1+rp.pitch*.5-relTilt,0,-.1);
-    rp.gunM.rotation.set(rp.pitch*.45,Math.PI,relTilt*.8);
-    rp.headM.rotation.x=rp.pitch*.45;
-    if(rp.hitFlash>0){rp.hitFlash-=dt;rp.bodyM.material=rpHitMat}
-    else if(rp.bodyM.material!==rpBodyMat)rp.bodyM.material=rpBodyMat;
-    if(rp.hp!==rp.lastHp){rp.lastHp=rp.hp;rp.tag.draw(rp.hp)}
-    rp.tag.sprite.visible=!dead&&playing();
-  }
-}
-
-function setNetUi(online,msg){
-  const badge=$('net-badge'),btn=$('net-toggle'),n=$('net-note');
-  if(badge){badge.textContent=online?'ONLINE':'OFFLINE';badge.classList.toggle('on',!!online)}
-  if(btn){btn.textContent=online?'Leave':'Connect';btn.classList.toggle('on',!!online)}
-  if(n&&msg)n.textContent=msg;
-}
-class NetClient{
-  constructor(){
-    this.id=crypto?.randomUUID?crypto.randomUUID():'p_'+Math.random().toString(36).slice(2,10);
-    this.ws=null;this.connected=false;this.connecting=false;
-    this.room='';this.url='';this.lastSync=0;this.syncMs=1000/18;
-    this.connectTimer=0;
-    this._payload={type:'state',id:this.id,room:'',pos:[0,0,0],yaw:0,pitch:0,weaponId:'ak47',reloading:false,hp:100};
-  }
-  connect(url,room){
-    this.disconnect(true);
-    const cleanUrl=String(url||'').trim();
-    const cleanRoom=String(room||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'').slice(0,24);
-    if(!cleanRoom){this.fallback('Enter a room code to go online. Offline bots active.');return false}
-    if(!/^wss?:\/\/.+/i.test(cleanUrl)){this.fallback('Set a valid ws:// or wss:// URL. Offline bots active.');return false}
-    this.url=cleanUrl;this.room=cleanRoom;this.connecting=true;
-    setNetUi(false,'Connecting to '+cleanRoom+'…');
-    try{
-      this.ws=new WebSocket(cleanUrl);
-    }catch{
-      this.fallback('WebSocket blocked or invalid URL — offline bots active.');
-      return false;
-    }
-    clearTimeout(this.connectTimer);
-    this.connectTimer=setTimeout(()=>{if(this.connecting&&!this.connected)this.fallback('Connection timed out — offline bots active.')},4500);
-    this.ws.onopen=()=>{
-      clearTimeout(this.connectTimer);
-      this.connecting=false;this.connected=true;
-      this.send({type:'join',id:this.id,room:this.room,map:cfg.map,op:cfg.op});
-      setNetUi(true,'Online in '+this.room+' (1 player)');
-      note('Joined room '+this.room);
-    };
-    this.ws.onmessage=ev=>{
-      let m;try{m=JSON.parse(ev.data)}catch{return}
-      this.handleMessage(m);
-    };
-    this.ws.onerror=()=>{
-      if(this.connecting||this.connected)this.fallback('Connection failed — offline bots active.');
-    };
-    this.ws.onclose=()=>{
-      clearTimeout(this.connectTimer);
-      const wasOnline=this.connected;
-      this.ws=null;this.connecting=false;this.connected=false;
-      clearRemotePeers();
-      if(wasOnline)setNetUi(false,'Disconnected — offline bots active.');
-      else if(!$('net-note').textContent.includes('failed')&&!$('net-note').textContent.includes('timed'))setNetUi(false,'Offline bot mode active.');
-    };
-    return true;
-  }
-  handleMessage(m){
-    if(!m||typeof m!=='object')return;
-    switch(m.type){
-      case'welcome':
-        if(Array.isArray(m.players))for(const p of m.players)applyIncomingState(p);
-        break;
-      case'players':
-      case'snapshot':{
-        if(Array.isArray(m.players)){
-          const seen=new Set();
-          for(const p of m.players){if(p?.id&&p.id!==this.id){seen.add(p.id);applyIncomingState(p)}}
-          for(const id of[...remotePeers.keys()])if(!seen.has(id))removeRemotePeer(id);
-        }
-        break;
-      }
-      case'join':
-        if(m.id&&m.id!==this.id){ensureRemotePeer(m.id,m.name);note((m.name||m.id.slice(0,6))+' joined room')}
-        break;
-      case'leave':
-        if(m.id)removeRemotePeer(m.id);
-        break;
-      case'state':
-        applyIncomingState(m);
-        break;
-      case'shot':{
-        if(m.id===this.id)break;
-        spawnRemoteTracer(m.o,m.e);
-        if(Array.isArray(m.o)){
-          const dx=m.o[0]-P.x,dz=m.o[2]-P.z,d=Math.hypot(dx,dz);
-          gunSound(typeof m.weaponId==='string'&&SND[m.weaponId]?m.weaponId:'ak47',Math.max(.1,.65-d/60),((dx)*Math.cos(P.yaw)-(dz)*Math.sin(P.yaw))/(d||1));
-        }
-        if(m.hitId===this.id&&!down){
-          const dmg=Math.max(1,Math.min(200,+m.dmg||0));
-          life-=dmg;thud();hurtT=.45;
-          if(life<=0){life=0;down=2.5;heal=0;rel=burst=0;reloadSrc?.stop();reloadSrc=null;resetParts();note('Eliminated by remote player'+(m.head?' (headshot)':''));$('dead').style.display='grid'}
-          health();
-        }
-        break;
-      }
-      case'hit':{
-        if(m.targetId===this.id&&!down){
-          life-=Math.max(1,Math.min(200,+m.dmg||0));thud();hurtT=.45;
-          if(life<=0){life=0;down=2.5;heal=0;rel=burst=0;reloadSrc?.stop();reloadSrc=null;resetParts();note('Eliminated by remote player');$('dead').style.display='grid'}
-          health();
-        }else if(m.from===this.id){hitT=.12;hitSound(!!m.head)}
-        break;
-      }
-      case'respawn':{
-        if(m.id&&m.id!==this.id){const rp=remotePeers.get(m.id);if(rp){rp.hp=100;rp.lastHp=-1}}
-        break;
-      }
-    }
-    if(this.connected)setNetUi(true,'Online in '+this.room+' ('+(remotePeers.size+1)+' player'+(remotePeers.size?'s':'')+')');
-  }
-  send(obj){
-    if(this.ws&&this.ws.readyState===WebSocket.OPEN){
-      try{this.ws.send(JSON.stringify(obj))}catch{}
-    }
-  }
-  sendState(now,weaponId,reloading,hp){
-    if(!this.connected||now-this.lastSync<this.syncMs)return;
-    this.lastSync=now;
-    const p=this._payload;
-    p.room=this.room;
-    p.pos[0]=+P.x.toFixed(3);p.pos[1]=+P.y.toFixed(3);p.pos[2]=+P.z.toFixed(3);
-    p.yaw=+P.yaw.toFixed(3);p.pitch=+P.pit.toFixed(3);
-    p.weaponId=weaponId;p.reloading=!!reloading;p.hp=Math.max(0,Math.ceil(hp));
-    this.send(p);
-  }
-  sendShot(o_,e_,hitId,dmg,head,weaponId){
-    if(!this.connected)return;
-    this.send({type:'shot',id:this.id,room:this.room,o:o_,e:e_,hitId:hitId||null,dmg:dmg||0,head:!!head,weaponId});
-  }
-  fallback(reason){
-    clearTimeout(this.connectTimer);
-    if(this.ws){try{this.ws.close()}catch{}this.ws=null}
-    this.connecting=false;this.connected=false;
-    clearRemotePeers();
-    setNetUi(false,reason||'Offline bot mode active.');
-  }
-  disconnect(silent){
-    clearTimeout(this.connectTimer);
-    if(this.ws){
-      if(this.connected)this.send({type:'leave',id:this.id,room:this.room});
-      try{this.ws.onclose=null;this.ws.onerror=null;this.ws.close()}catch{}
-      this.ws=null;
-    }
-    this.connecting=false;this.connected=false;
-    clearRemotePeers();
-    if(!silent)setNetUi(false,'Offline bot mode active.');
-  }
-}
-const net=new NetClient();
-$('net-room').value=cfg.roomCode||'';
-$('net-url').value=cfg.wsUrl||'';
-$('net-room').oninput=e=>{
-  cfg.roomCode=e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g,'').slice(0,24);
-  e.target.value=cfg.roomCode;saveCfg();
-};
-$('net-url').oninput=e=>{cfg.wsUrl=e.target.value.trim().slice(0,200);saveCfg()};
-$('net-toggle').onclick=()=>{
-  if(net.connected||net.connecting){net.disconnect(false)}
-  else{
-    cfg.roomCode=$('net-room').value.toUpperCase().replace(/[^A-Z0-9_-]/g,'').slice(0,24);
-    cfg.wsUrl=$('net-url').value.trim().slice(0,200);
-    saveCfg();
-    net.connect(cfg.wsUrl,cfg.roomCode);
-  }
-};
 
 const win=(u,a,b)=>Math.min(1,Math.max(0,(u-a)/(b-a))),ease=v=>v*v*(3-2*v),span_=(u,a,b,c,d)=>ease(win(u,a,b))-ease(win(u,c,d)),bump=(u,a,b)=>Math.sin(Math.PI*win(u,a,b));
 const RL={
@@ -2601,13 +2243,13 @@ const RL={
     bot:[-.22,.025],grab:[.028,.042,-.01],grav:1.4,magRoll:.15,springO:25,springZ:.65,camK:.014
   },
   ak47:{
-    g:[[0,0,0,0],[.13,.2,-.34,.04],[.68,.24,-.34,.04],[.74,.14,-.06,.03],[.8,.08,.34,.05],[.91,.07,.32,.04],[1,0,0,0]],
-    m:[[0,0,0],[.18,0,0],[.34,0,.62],[.46,1,.8],[.49,1,.7],[.61,0,.6],[.71,0,0],[1,0,0]],
-    h:[[0,'r'],[.13,'m'],[.45,'m'],[.48,'l'],[.5,'m'],[.71,'m'],[.76,'u'],[.795,'b'],[.89,'b'],[.985,'r']],
-    b:[[.8,0],[.872,.098],[.902,0]],
-    j:[[.6,.42],[.708,1.35],[.898,.78]],
-    s:[[.16,1350,1],[.33,780,.8],[.59,1050,.95],[.705,2150,1.3],[.855,2550,1.05],[.898,1550,1.4]],
-    bot:[-.175,-.125],grab:[.068,.062,.026],grav:.95,magRoll:0,springO:17,springZ:.76,camK:.022
+    g:[[0,0,0,0],[.12,.18,-.38,.06],[.66,.22,-.38,.06],[.76,.06,.32,.05],[.92,.05,.3,.05],[1,0,0,0]],
+    m:[[.14,0,0],[.24,.1,1],[.38,1,1],[.48,1,1],[.62,.08,1],[.69,0,0]],
+    h:[[0,'r'],[.12,'m'],[.36,'m'],[.42,'l'],[.48,'l'],[.62,'m'],[.7,'m'],[.75,'u'],[.8,'b'],[.9,'b'],[.98,'r']],
+    b:[[.81,0],[.87,.098],[.905,0]],
+    j:[[.69,1.25],[.89,.7]],
+    s:[[.15,1400,1],[.64,1000,.95],[.69,2100,1.25],[.86,2500,1],[.9,1500,1.35]],
+    bot:[-.25,-.16],grab:[.04,.025,.018],grav:.95,magRoll:.08,springO:16,springZ:.74,camK:.024
   },
   m4a1:{
     g:[[0,0,0,0],[.14,.28,-.26,.05],[.68,.3,-.26,.05],[.8,.1,.16,.03],[.88,.08,.14,.02],[1,0,0,0]],
@@ -2755,80 +2397,6 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
   const finalLift=Math.max(cycling?span_(p,0,.2,.8,1):0,lift);
   const finalRh=Math.max(cycling?span_(p,0,.15,.85,1):0,rh);
 
-  if(id==='ak47'){
-    // AK-47 front-lug hinge rock-and-lock pivot (front lug at weapon space [0, -0.04, M.mz - 0.04])
-    const LUG_OFF_Z=.04,hingeY0=-.04,hingeZ0=M.mz-LUG_OFF_Z;
-    const akUnhook=relTime>0?drop:0;
-    const akSnap=relTime>0?bump(u,.69,.735):0;
-    const akRx=relTime>0?Math.max(0,rock-akSnap*.045):0;
-    const sinR=Math.sin(akRx),cosR=Math.cos(akRx);
-    const hy=hingeY0-akUnhook*.19-akUnhook*akUnhook*.07;
-    const hz=hingeZ0+akUnhook*.045;
-    mag.position.set(0,hy-LUG_OFF_Z*sinR,hz+LUG_OFF_Z*cosR);
-    mag.rotation.set(akRx,0,0);
-    mag.visible=!relTime||akUnhook<.96;
-
-    // Reciprocating AK-47 right-side charging handle & bolt carrier
-    const blow=Math.min(.038,Math.max(0,kick)*.032);
-    const boltTarget=Math.max(blow,travel);
-    dampStep('boltZ','boltZv',boltTarget,36,.74,dt);
-    bolt.position.set(0,0,_rlPhys.boltZ);
-    bolt.rotation.z=0;
-
-    // Exact AK magazine grip point in mag-local space transformed into weapon space
-    const gmX=0,gmY=-.135,gmZ=-.055;
-    const mgX=mag.position.x+gmX;
-    const mgY=mag.position.y+gmY*cosR-gmZ*sinR;
-    const mgZ=mag.position.z+gmY*sinR+gmZ*cosR;
-
-    // Classic fingerless Minecraft left-palm offset compensation (keeps palm flush on mag & handle)
-    const wristMagPitch=relTime>0?Math.min(.42,akRx*.55):0;
-    const pC=Math.cos(wristMagPitch),pS=Math.sin(wristMagPitch);
-    const pOffX=-.016,pOffY=-.060+(.004*pC+.048*pS),pOffZ=.038+(.004*pS-.048*pC);
-
-    const placeAK=(name,v)=>{
-      switch(name){
-        case'm':return v.set(mgX-pOffX,mgY-pOffY,mgZ-pOffZ);
-        case'l':return v.set(-.035,-.23,M.mz-.03);
-        case'u':return v.set(.052,-.048,-.018);
-        case'b':return v.set(q.grab[0],q.grab[1],q.grab[2]+bolt.position.z);
-        default:return v.set(gL[0],gL[1],gL[2]);
-      }
-    };
-    if(relTime>0){
-      let n=0;while(n<q.h.length-1&&u>=q.h[n+1][0])n++;
-      const from=q.h[n],to=q.h[Math.min(n+1,q.h.length-1)];
-      const w=to[0]>from[0]?ease(win(u,from[0],to[0])):0;
-      placeAK(from[1],spotA);placeAK(to[1],spotB);
-      armL.position.lerpVectors(spotA,spotB,w);
-      let lwX=0,lwY=0,lwZ=0,rwX=0,rwZ=0;
-      if(u<.71){
-        const holdMag=span_(u,.06,.13,.68,.73);
-        lwX=wristMagPitch*holdMag-.08*holdMag;
-        lwY=.12*holdMag;
-        lwZ=.16*holdMag+.08*akSnap;
-        rwX=.08*holdMag-.06*akSnap;
-        rwZ=-.1*holdMag;
-      }else{
-        const rackHold=span_(u,.76,.80,.885,.92);
-        const pull=bump(u,.80,.905);
-        lwX=.14*rackHold-.1*pull;
-        lwY=-.16*rackHold;
-        lwZ=.18*rackHold;
-        rwX=.08*pull;
-        rwZ=.05*pull;
-      }
-      armL.rotation.set(0,0,0);
-      lU.wrist.rotation.set(lwX,lwY,lwZ);
-      rU.wrist.rotation.set(rwX,0,rwZ);
-    }else{
-      placeAK('r',armL.position);
-      armL.rotation.set(0,0,0);
-      lU.wrist.rotation.set(0,0,0);
-      rU.wrist.rotation.set(0,0,0);
-    }
-    armL.position.y-=.012*ads;
-  }else{
   // Physical magazine drop curve (gravity drop for pistols/SMGs, angled rock-out for rifles, critically damped for AWP)
   if(kind==='shell'&&M.shell){
     const shellBeats=[[.15,.25],[.3,.4],[.45,.55],[.6,.7]];
@@ -2922,7 +2490,6 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
     armL.rotation.set(0,0,0);
     lU.wrist.rotation.set(0,0,0);
     rU.wrist.rotation.set(0,0,-finalLift*.22*finalRh);
-  }
   }
 
   // Right arm locked cleanly to pistol/rifle grip (releases cleanly on AWP bolt cycle)
@@ -3046,10 +2613,7 @@ for(let i=activeCount;i<MAX_BOTS;i++){
   arms.setMatrixAt(i*2,zero);arms.setMatrixAt(i*2+1,zero);
 }
 blobs.instanceMatrix.needsUpdate=true;o.rotation.set(0,0,0);for(const m of[body,gear,legs,arms])m.instanceMatrix.needsUpdate=true;
-updateRemotePlayers(dt);
-if(typeof net!=='undefined'&&net.connected)net.sendState(performance.now(),id,rel>0,life);
-const onlineLabel=(typeof net!=='undefined'&&net.connected)?' · Online ('+(remotePeers.size+1)+')':'';
-const objT=(activeCount===0?MAPS[cfg.map].name+' · Free roam':MAPS[cfg.map].name+' · '+alive+' hostile'+(alive===1?'':'s'))+onlineLabel;
+const objT=activeCount===0?MAPS[cfg.map].name+' · Free roam':MAPS[cfg.map].name+' · '+alive+' hostile'+(alive===1?'':'s');
 if($('obj').textContent!==objT)$('obj').textContent=objT;
 $('x').style.opacity=ads>.5||down?0:1;$('hit').style.opacity=hitT>0?1:0}
 
