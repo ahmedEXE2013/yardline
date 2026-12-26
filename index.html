@@ -1867,7 +1867,6 @@ net.onMessage=m=>{
     }else{e.targetPos.set(m.pos.x,m.pos.y,m.pos.z);e.targetYaw=m.yaw||0}
   }
 };
-const muzzleLight=new T.PointLight(0xffa040,0,2);muzzleLight.position.set(0,.05,-.55);viewmodelRoot.add(muzzleLight);
 const flash=new T.Mesh(new T.PlaneGeometry(.3,.3),new T.MeshBasicMaterial({color:0xffb040,blending:T.AdditiveBlending,transparent:true,depthWrite:false}));flash.visible=false;
 let AC,out,noise,echo,voices=0,toasted=false,reloadSrc=null;
 const buffers={},missing=[],FILES=['ak47','m4a1','awp','shotgun','deagle','reload','footstep','hit','headshot','heal','hurt','pickup','negev','mp5','mac10'];
