@@ -1835,7 +1835,7 @@ class NetClient{
   connect(url,room){
     this.disconnect();this.room=(room||'YARD-1').trim().slice(0,24);
     try{localStorage.setItem('yardline_ws_url',url);localStorage.setItem('yardline_room',this.room)}catch{}
-    try{this.ws=new WebSocket(url)}catch{return this.setStatus('OFFLINE')}
+    const u=(url||'').trim();if(!u||/localhost|127\.0\.0\.1|0\.0\.0\.0/i.test(u))return this.setStatus('OFFLINE');const f=location.protocol==='https:'?u.replace(/^ws:\/\//i,'wss://'):u;try{this.ws=new WebSocket(f)}catch{return this.setStatus('OFFLINE')}
     this.ws.onopen=()=>{this.connected=true;this.setStatus('ONLINE');this.ws.send(JSON.stringify({type:'join',room:this.room}))};
     this.ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch{return}if(m.type==='joined'){this.id=m.id;return}this.onMessage?.(m)};
     this.ws.onclose=this.ws.onerror=()=>{this.connected=false;this.setStatus('OFFLINE')};
