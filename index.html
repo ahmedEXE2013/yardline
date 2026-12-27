@@ -1999,7 +1999,9 @@ const TONE={usp:['#272b31','#1f2225','#33261c'],deagle:['#92979e','#1b1c1f','#4a
 // Resolution-aware weapon texture atlas (256/512/1024) — STRICTLY ZERO text/serials/logos
 function skin(id){
   const N=Math.max(256,Math.min(1024,+cfg.texQ||512)),k=N/1024,rowH=N>>2;
-  const mk=()=>{const c=document.createElement('canvas');c.width=c.height=N;return c},c=mk(),hc=mk(),g=c.getContext('2d'),h=hc.getContext('2d'),[me,po,wo]=TONE[id],chrome=id==='deagle';
+  const mk=()=>{const c=document.createElement('canvas');c.width=c.height=N;return c},c=mk(),hc=mk(),g=c.getContext('2d'),h=hc.getContext('2d');
+  const tone=TONE?.[id]??TONE?.ak47??Object.values(TONE||{})[0]??['#3a3e44','#22252a','#5c432d'];
+  const [me,po,wo]=tone,chrome=id==='deagle';
   const box=(x,y,w,ht,f,z)=>{g.fillStyle=f;g.fillRect(x,y,w,ht);if(z!==undefined){h.fillStyle=`rgb(${z},${z},${z})`;h.fillRect(x,y,w,ht)}};
   const disc=(x,y,r,f,z)=>{for(const[ctx,st]of[[g,f],[h,`rgb(${z},${z},${z})`]]){ctx.fillStyle=st;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}};
   box(0,0,N,N,'#000',128);
@@ -3263,7 +3265,7 @@ net.onMessage=m=>{
     life=Math.max(0,life-dmg);thud();hurtT=.45;health();
     const attackerName=cleanUser(m.attackerName||attacker?.username)||'Player';
     if(life<=0){
-      life=0;heal=0;rel=burst=0;reloadCtrl.cancel('death');reloadSrc?.stop();reloadSrc=null;resetParts();
+      life=0;heal=0;burst=0;reloadCtrl.cancel('death');resetParts();
       if(isOnlineMode()&&matchState.phase!=='lobby'){
         down=999;spec.active=true;spec.idx=0;
         $('dead').style.display='none';
@@ -3331,7 +3333,7 @@ net.onMessage=m=>{
     return;
   }
 };
-let AC,out,noise,echo,duckBus,voices=0,toasted=false,reloadSrc=null;
+let AC,out,noise,echo,duckBus,voices=0,toasted=false;
 const buffers={},missing=[],FILES=['ak47','m4a1','awp','shotgun','deagle','reload','footstep','hit','headshot','heal','hurt','pickup','negev','mp5','mac10'];
 const MODEL_TO_G_IDX={usp:0,deagle:1,mp5:2,mac10:3,ak47:4,m4a1:5,famas:6,shotgun:7,awp:8,negev:9};
 const LEGACY_TO_WID={0:'usp45',1:'desert_eagle',2:'mp5',3:'mac10',4:'ak47',5:'m4a1',6:'famas',7:'m870',8:'intervention',9:'m249'};
@@ -3412,7 +3414,7 @@ function syncReloadHud(ctrl,activeSlot){
 const reloadCtrl=new ReloadController({
   sound:soundManager,
   onNetEvent:(type,payload)=>{
-    if(net.connected&&isOnlineMode())net.send({type,room:net.room,id:net.id,...payload});
+    if(net.connected&&isOnlineMode())net.send({type,roomId:net.room,room:net.room,id:net.id,...payload});
   },
   onHudSync:(ctrl,slotObj)=>syncReloadHud(ctrl,slotObj),
   onAmmoCommit:()=>{if(typeof hud==='function')hud();}
@@ -3421,7 +3423,7 @@ reloadCtrl.syncHud=activeSlot=>syncReloadHud(reloadCtrl,activeSlot);
 window.YardlineReload=reloadCtrl;
 
 let spr=0,mv=0,steps=0,cr=0,prevAimState=false,buyCat='ar';
-const K={};let fire=false,aim=false,trig=false,ads=0,rel=0,cool=0,kick=0,bob=0,sx=0,sy=0,score=0,flashT=0,hitT=0;
+const K={};let fire=false,aim=false,trig=false,ads=0,cool=0,kick=0,bob=0,sx=0,sy=0,score=0,flashT=0,hitT=0;
 let S,cur=0,money=1500,kills=0,sw=0,swDur=.4,kv=0,lag=0,jl=0,life_t=0,burst=0;
 const slot=idxOrId=>{
   const w=typeof idxOrId==='string'?getW(idxOrId):getW(LEGACY_TO_WID[idxOrId]||'ak47');
@@ -3473,11 +3475,16 @@ function resetParts(){
   _akCueMask=0;
   armL.rotation.set(0,0,0);armR.rotation.set(0,0,0);
   armL.userData.resetPose();armR.userData.resetPose();
+  const actW=(typeof S!=='undefined'&&S?.[cur])?getW(S[cur].weaponId):null;
+  const aid=actW?.modelBase||'ak47';
+  const rG=GRIP_R[aid]||GRIP_R.ak47,lG=GRIP_L[aid]||GRIP_L.ak47;
+  armR.position.set(rG[0],rG[1],rG[2]);armR.rotation.set(rG[3],0,0);
+  armL.position.set(lG[0],lG[1],lG[2]);armL.rotation.set(0,0,0);
 }
 function equip(n){
   if(!S[n])return;
   if(reloadCtrl.isActive())reloadCtrl.cancel('swap');
-  cur=n;rel=burst=0;reloadSrc?.stop();reloadSrc=null;trig=false;resetParts();
+  cur=n;burst=0;trig=false;resetParts();
   const s=S[n],w=getW(s.weaponId),id=w.modelBase,pistol=w.slot===1;
   sw=swDur=pistol?.3:['awp','negev','shotgun'].includes(id)?.55:.4;
   soundManager.preloadWeapon(w.id);
@@ -3815,7 +3822,7 @@ function enemyShot(b,i,moving){
   gunSound(G[b.w][15],Math.max(.12,.7-d/55),((b.x-P.x)*Math.cos(P.yaw)-(b.z-P.z)*Math.sin(P.yaw))/(d||1));
   if(hitIt){
     life-=Math.round(WEAP[b.w][2]*df.dmgMult);thud();hurtT=.45;
-    if(life<=0){life=0;down=2.5;heal=0;rel=burst=0;reloadCtrl.cancel('death');reloadSrc?.stop();reloadSrc=null;resetParts();note('A hostile eliminated you');$('dead').style.display='grid'}
+    if(life<=0){life=0;down=2.5;heal=0;burst=0;reloadCtrl.cancel('death');resetParts();note('A hostile eliminated you');$('dead').style.display='grid'}
     health();
   }
 }
@@ -3966,7 +3973,7 @@ function shoot(){
       if(who.hp<=0){who.dead=2.5;addDrop(who.w,who.x+.6,who.z,G[who.w][6],G[who.w][6]);score+=150;money=Math.min(16000,money+600);note('Melee elimination')}
     }else if(whoRp){
       whoRp.hitT=.14;hitT=.14;soundManager.playFoley('melee_hit',{vol:1});
-      net.send({type:'hit',room:net.room,targetId:whoRp.id,damage:Math.round(w.damage),headshot:false,hitPart:'body',distance:+best.toFixed(2),weaponId:w.id,weaponIdx:a.i,from:net.id,attackerName:net.username});
+      net.send({type:'hit',roomId:net.room,room:net.room,targetId:whoRp.id,damage:Math.round(w.damage),headshot:false,hitPart:'body',distance:+best.toFixed(2),weapon_id:w.id,weaponId:w.id,weaponIdx:a.i,from:net.id,attackerName:net.username});
     }
     hud();return;
   }
@@ -3995,7 +4002,7 @@ function shoot(){
   if(net.connected&&isOnlineMode()){
     const ox=cam.position.x+aimDir.x*.45,oy=cam.position.y-.08+aimDir.y*.45,oz=cam.position.z+aimDir.z*.45;
     const end=lastEnd||[+(ox+aimDir.x*45).toFixed(2),+(oy+aimDir.y*45).toFixed(2),+(oz+aimDir.z*45).toFixed(2)];
-    net.send({type:'shot',room:net.room,id:net.id,w:a.i,weapon_id:w.id,weaponId:w.id,from:[+ox.toFixed(2),+oy.toFixed(2),+oz.toFixed(2)],to:end});
+    net.send({type:'shot',roomId:net.room,room:net.room,id:net.id,w:a.i,weapon_id:w.id,weaponId:w.id,from:[+ox.toFixed(2),+oy.toFixed(2),+oz.toFixed(2)],to:end});
   }
   for(const[i,dmg]of hits){
     const b=bots[i];hitT=.12;b.hp-=dmg;b.hit=.09;
@@ -4003,7 +4010,7 @@ function shoot(){
   }
   for(const[rp,dmg]of rpHits){
     rp.hitT=.12;hitT=.12;
-    net.send({type:'hit',room:net.room,targetId:rp.id,damage:Math.round(dmg),headshot:rpHead,hitPart:rpHead?'head':'body',distance:+lastDist.toFixed(2),weaponId:w.id,weaponIdx:a.i,from:net.id,attackerName:net.username});
+    net.send({type:'hit',roomId:net.room,room:net.room,targetId:rp.id,damage:Math.round(dmg),headshot:rpHead,hitPart:rpHead?'head':'body',distance:+lastDist.toFixed(2),weapon_id:w.id,weaponId:w.id,weaponIdx:a.i,from:net.id,attackerName:net.username});
   }
   bloom=Math.min(.05,bloom+(w.recoil?.bloom??d[9]*.006));if(hits.size||rpHits.size)hitSound(head);
   const rc=(1-ads*.35)*(1-cr*.3)*kickScale;P.pit=Math.min(1.5,P.pit+(w.recoil?.pitch??.022)*rc);P.yaw+=(Math.random()-.5)*(w.recoil?.yaw??.016)*rc;
@@ -4160,21 +4167,45 @@ function playAkReloadCue(cue){
   }
 }
 
+// Zero-GC scratch math objects for exact AK-47 matrix-driven off-hand palm tracking
+const _akMagLocal=new T.Vector3(-.022,-.14,-.062);   // Left side of AK-47 curved mag lower body (ASSEMBLY['AK-47'].mag)
+const _akBoltLocal=new T.Vector3(.056,.024,.02);     // Exact AK-47 charging handle knob center (ASSEMBLY['AK-47'].bolt)
+const _akPalmLocal=new T.Vector3(.016,.004,-.048);   // Exact left glove palm center inside lU.wrist (createMcHand)
+const _akMagWorld=new T.Vector3();
+const _akBoltWorld=new T.Vector3();
+const _akIdlePalm=new T.Vector3();
+const _akUnderCtrl=new T.Vector3(-.01,-.095,.018);
+const _akTargetPalm=new T.Vector3();
+const _akPalmOff=new T.Vector3();
+
+function _placeLeftPalm(lU,targetPalm,aRx,aRy,aRz,wRx,wRy,wRz,adsOff){
+  armL.rotation.set(aRx,aRy,aRz);
+  lU.wrist.rotation.set(wRx,wRy,wRz);
+  // Compute palm center offset in viewmodelRoot space under current armL + lU.wrist rotations
+  _akPalmOff.copy(_akPalmLocal).applyEuler(lU.wrist.rotation).add(lU.wrist.position).applyEuler(armL.rotation);
+  armL.position.set(
+    targetPalm.x-_akPalmOff.x,
+    targetPalm.y-_akPalmOff.y-adsOff,
+    targetPalm.z-_akPalmOff.z
+  );
+}
+
 function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,cycling,p){
   const q=RL[id]||RL.ak47;
   const u=relTime>0?Math.min(1,Math.max(0,1-relTime/dur)):0;
   const gR=GRIP_R[id]||GRIP_R.ak47,gL=GRIP_L[id]||GRIP_L.ak47;
   const lU=armL.userData,rU=armR.userData;
 
-  // Dedicated AK-47 multi-stage procedural reload (front-lug hinge pivot):
+  // Dedicated AK-47 multi-stage procedural reload (front-lug hinge pivot + exact matrix palm tracking):
   // (a) 0.00–0.36 cant + paddle release + true front-lug rock-out & curved clear arc (no floating drop)
   // (b) 0.36–0.62 fresh mag brought up from below, front-lug hook-in, rock-in & crisp snap seat
   // (c) 0.62–0.86 off-hand reaches under to right-side charging handle, pulls rearward & snaps bolt shut
   // (d) 0.86–1.00 smooth return to idle GRIP_L/GRIP_R stance (zero drift)
   if(id==='ak47'){
+    const adsOff=.012*ads;
     if(relTime<=0){
       _akCueMask=0;
-      mag.position.set(0,-.04,M.mz);mag.rotation.set(0,0,0);mag.visible=true;
+      mag.position.set(0,-.04,M.mz);mag.rotation.set(0,0,0);mag.visible=true;mag.updateMatrix();
       const blow=Math.min(.04,Math.max(0,kick)*.032);
       dampStep('gunP','gunPv',0,22,.84,dt);
       dampStep('gunR','gunRv',0,22,.84,dt);
@@ -4182,12 +4213,12 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
       dampStep('camP','camPv',0,18,.82,dt);
       dampStep('camR','camRv',0,18,.82,dt);
       dampStep('boltZ','boltZv',blow,36,.72,dt);
-      bolt.position.set(0,0,_rlPhys.boltZ);bolt.rotation.set(0,0,0);
-      armL.position.set(gL[0],gL[1]-.012*ads,gL[2]);
+      bolt.position.set(0,0,_rlPhys.boltZ);bolt.rotation.set(0,0,0);bolt.updateMatrix();
+      armL.position.set(gL[0],gL[1]-adsOff,gL[2]);
       armL.rotation.set(0,0,0);
-      lU.wrist.rotation.set(0,0,0);
-      rU.wrist.rotation.set(0,0,0);
-      armR.position.set(gR[0],gR[1]-.012*ads,gR[2]);
+      lU.resetPose();
+      rU.resetPose();
+      armR.position.set(gR[0],gR[1]-adsOff,gR[2]);
       armR.rotation.set(gR[3]+kick*.025,0,0);
       _rlOut.stage='idle';_rlOut.stageIdx=-1;_rlOut.stageU=0;
       _rlOut.tilt=0;_rlOut.pr=_rlPhys.gunP;_rlOut.pz=_rlPhys.gunR;_rlOut.py=_rlPhys.gunY;_rlOut.tap=0;
@@ -4196,14 +4227,12 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
       return _rlOut;
     }
 
-    // Trigger each synthesized cue once per reload
-    if(!reloadSrc){
-      if(u>=.09&&!(_akCueMask&1)){_akCueMask|=1;playAkReloadCue('release')}
-      if(u>=.14&&!(_akCueMask&2)){_akCueMask|=2;playAkReloadCue('magOut')}
-      if(u>=.56&&!(_akCueMask&4)){_akCueMask|=4;playAkReloadCue('magIn')}
-      if(u>=.70&&!(_akCueMask&8)){_akCueMask|=8;playAkReloadCue('boltBack')}
-      if(u>=.80&&!(_akCueMask&16)){_akCueMask|=16;playAkReloadCue('boltSlam')}
-    }
+    // Stage audio cues are owned by ReloadController -> SoundManager (avoids double-triggered cues).
+    if(u>=.09&&!(_akCueMask&1))_akCueMask|=1;
+    if(u>=.14&&!(_akCueMask&2))_akCueMask|=2;
+    if(u>=.56&&!(_akCueMask&4))_akCueMask|=4;
+    if(u>=.70&&!(_akCueMask&8))_akCueMask|=8;
+    if(u>=.80&&!(_akCueMask&16))_akCueMask|=16;
 
     // Stage classification
     let stageIdx=0,stage='magOut',stageU=0;
@@ -4252,20 +4281,14 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
     dampStep('camR','camRv',tCamR,18,.78,dt);
 
     // Exact front-lug hinge arc (local front lug at y=0, z=-0.04 relative to mag origin)
-    // Keeping (0, 0, lugZ) pinned at (0, -0.04, M.mz + lugZ) during rock-out and rock-in:
-    //   magY = -0.04 + lugZ*sin(magAng) + pullY
-    //   magZ = M.mz  + lugZ*(1-cos(magAng)) + pullZ
     const lugZ=-.04;
     let magAng=0,pullX=0,pullY=0,pullZ=0,rock=0,drop=0,magVis=true;
     if(u<.10){
-      // Seated while off-hand transitions to magazine
       magAng=0;rock=0;drop=0;
     }else if(u<.24){
-      // Rear locking lug unlatches and rocks down along a true circle around the front lug
       const k=ease(win(u,.10,.24));
       magAng=k*.58;rock=k;drop=0;
     }else if(u<.36){
-      // Continuous curved extraction pulled down & rearward in off-hand (zero floating drop)
       const k=ease(win(u,.24,.36));
       const arc=Math.sin(k*Math.PI*.5);
       magAng=.58-.16*k;
@@ -4274,7 +4297,6 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
       pullZ=.042*arc;
       rock=1-.28*k;drop=k;
     }else if(u<.41){
-      // Quick magazine swap at lowest point of the curved arc (still held by off-hand)
       const k=ease(win(u,.36,.41));
       magAng=.42+.14*k;
       pullX=-.022;
@@ -4283,7 +4305,6 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
       rock=.72+.24*k;drop=1;
       magVis=k<.32||k>.68;
     }else if(u<.51){
-      // Fresh magazine brought up along curved arc to seat front lug into trunnion hinge
       const k=ease(win(u,.41,.51));
       const inv=1-k;
       magAng=.56-.04*k;
@@ -4292,7 +4313,6 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
       pullZ=.042*inv;
       rock=.96;drop=inv;
     }else if(u<.61){
-      // Rock rear lug cleanly up around front lug into receiver with subtle snap-lock overshoot
       const k=win(u,.51,.585);
       const e=ease(k);
       const snapBack=bump(u,.58,.61)*-.035;
@@ -4300,12 +4320,10 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
       rock=Math.max(0,1-e);drop=0;
     }
     const ca=Math.cos(magAng),sa=Math.sin(magAng);
-    const magX=pullX;
-    const magY=-.04+lugZ*sa+pullY;
-    const magZ=M.mz+lugZ*(1-ca)+pullZ;
     mag.visible=magVis;
     mag.rotation.set(magAng,0,-drop*.045);
-    mag.position.set(magX,magY,magZ);
+    mag.position.set(pullX,-.04+lugZ*sa+pullY,M.mz+lugZ*(1-ca)+pullZ);
+    mag.updateMatrix();
 
     // Charging handle pull rearward & crisp bolt snap forward
     let boltT=0;
@@ -4314,70 +4332,94 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
     else boltT=Math.min(.038,Math.max(0,kick)*.03);
     dampStep('boltZ','boltZv',boltT,u>=.775?48:32,u>=.775?.56:.76,dt);
     bolt.position.set(0,0,_rlPhys.boltZ);bolt.rotation.set(0,0,0);
+    bolt.updateMatrix();
 
-    // Exact left off-hand anchor transformed into the rotated magazine's lower body
-    // Keeps the palm visibly glued to the mag during rock-out, swap arc, and rock-in
-    const mgY=-.14,mgZ=-.052;
-    const handMagX=mag.position.x-.018;
-    const handMagY=mag.position.y+mgY*ca-mgZ*sa;
-    const handMagZ=mag.position.z+mgY*sa+mgZ*ca;
-    const handUnder=[-.01,-.095,.018];
-    const handBolt=[.056,.024,.02+_rlPhys.boltZ];
+    // Transform actual contact points through updated local matrices (includes X/Y/Z rotation + translation)
+    _akMagWorld.copy(_akMagLocal).applyMatrix4(mag.matrix);
+    _akBoltWorld.copy(_akBoltLocal).applyMatrix4(bolt.matrix);
+    // Exact palm position when armL is at idle GRIP_L.ak47 with zero armL / lU.wrist rotation
+    _akIdlePalm.set(
+      gL[0]+lU.wrist.position.x+_akPalmLocal.x,
+      gL[1]+lU.wrist.position.y+_akPalmLocal.y,
+      gL[2]+lU.wrist.position.z+_akPalmLocal.z
+    );
+
     if(u<.10){
-      // Move smoothly from handguard onto the seated magazine body
+      // Smooth palm sweep from idle handguard grip onto the seated magazine body
       const w=ease(win(u,0,.10));
-      armL.position.set(gL[0]+(handMagX-gL[0])*w,gL[1]+(handMagY-gL[1])*w,gL[2]+(handMagZ-gL[2])*w);
-      armL.rotation.set(-.14*w,0,.12*w);
-      lU.wrist.rotation.set(-.22*w,0,.14*w);
+      _akTargetPalm.lerpVectors(_akIdlePalm,_akMagWorld,w);
+      _placeLeftPalm(lU,_akTargetPalm,-.14*w,0,.12*w,-.22*w,0,.14*w,adsOff);
     }else if(u<.36){
-      // Locked onto mag through rock-out and curved pull-clear
+      // Palm locked exactly onto mag.matrix contact through rock-out and curved pull-clear
       const pull=ease(win(u,.10,.36));
-      armL.position.set(handMagX,handMagY,handMagZ);
-      armL.rotation.set(-.14-.16*pull+magAng*.35,0,.12-.05*pull);
-      lU.wrist.rotation.set(-.22-.18*pull+magAng*.3,0,.14-.06*pull);
+      _placeLeftPalm(
+        lU,_akMagWorld,
+        -.14-.16*pull+magAng*.35,0,.12-.05*pull,
+        -.22-.18*pull+magAng*.3,0,.14-.06*pull,
+        adsOff
+      );
     }else if(u<.51){
-      // Locked onto fresh mag through curved approach and front-lug hook-in
+      // Palm locked exactly onto mag.matrix contact through swap, approach, and front-lug hook-in
       const app=ease(win(u,.36,.51));
-      armL.position.set(handMagX,handMagY,handMagZ);
-      armL.rotation.set(-.30*(1-app)-.14*app+magAng*.35,0,.07+.07*app);
-      lU.wrist.rotation.set(-.40*(1-app)-.18*app+magAng*.3,0,.08+.06*app);
+      _placeLeftPalm(
+        lU,_akMagWorld,
+        -.30*(1-app)-.14*app+magAng*.35,0,.07+.07*app,
+        -.40*(1-app)-.18*app+magAng*.3,0,.08+.06*app,
+        adsOff
+      );
     }else if(u<.61){
-      // Locked onto mag during rock-in plus subtle seat-lock palm snap
+      // Palm locked onto mag.matrix during rock-in plus subtle seat-lock palm snap
       const slap=bump(u,.55,.61);
-      armL.position.set(handMagX,handMagY+slap*.018,handMagZ);
-      armL.rotation.set(-.14+magAng*.35+.11*slap,0,.14+.06*slap);
-      lU.wrist.rotation.set(-.18+magAng*.3+.24*slap,0,.14+.12*slap);
+      _akTargetPalm.copy(_akMagWorld);
+      _akTargetPalm.y+=slap*.016;
+      _placeLeftPalm(
+        lU,_akTargetPalm,
+        -.14+magAng*.35+.11*slap,0,.14+.06*slap,
+        -.18+magAng*.3+.22*slap,0,.14+.12*slap,
+        adsOff
+      );
     }else if(u<.68){
-      // Smooth quadratic Bezier sweep beneath receiver to right-side charging handle knob
+      // Smooth quadratic Bezier sweep of palm beneath receiver to bolt.matrix charging handle knob
       const w=ease(win(u,.61,.68)),iw=1-w;
       const b0=iw*iw,b1=2*iw*w,b2=w*w;
-      armL.position.set(
-        b0*handMagX+b1*handUnder[0]+b2*handBolt[0],
-        b0*handMagY+b1*handUnder[1]+b2*handBolt[1],
-        b0*handMagZ+b1*handUnder[2]+b2*handBolt[2]
+      _akTargetPalm.set(
+        b0*_akMagWorld.x+b1*_akUnderCtrl.x+b2*_akBoltWorld.x,
+        b0*_akMagWorld.y+b1*_akUnderCtrl.y+b2*_akBoltWorld.y,
+        b0*_akMagWorld.z+b1*_akUnderCtrl.z+b2*_akBoltWorld.z
       );
-      armL.rotation.set(-.14*iw,-.14*w,.14*iw);
-      lU.wrist.rotation.set(-.18*iw+.1*w,-.16*w,.14*iw+.12*w);
+      _placeLeftPalm(
+        lU,_akTargetPalm,
+        -.14*iw,-.14*w,.14*iw,
+        -.18*iw+.08*w,-.16*w,.14*iw+.12*w,
+        adsOff
+      );
     }else if(u<.84){
-      // Grip charging handle knob directly during pull-back & release snap
+      // Palm locked directly onto bolt.matrix charging handle knob through pull-back & snap forward
       const w=ease(win(u,.68,.84));
-      armL.position.set(handBolt[0],handBolt[1],handBolt[2]);
-      armL.rotation.set(.1*Math.sin(w*Math.PI),-.14,.14);
-      lU.wrist.rotation.set(.16*Math.sin(w*Math.PI),-.18,.18);
+      const rackArch=Math.sin(w*Math.PI);
+      _placeLeftPalm(
+        lU,_akBoltWorld,
+        .08*rackArch,-.14,.14,
+        .12*rackArch,-.18,.18,
+        adsOff
+      );
     }else{
-      // Smooth return to exact idle handguard grip
-      const w=ease(win(u,.84,1));
-      armL.position.set(handBolt[0]+(gL[0]-handBolt[0])*w,handBolt[1]+(gL[1]-handBolt[1])*w,handBolt[2]+(gL[2]-handBolt[2])*w);
-      armL.rotation.set(0,-.14*(1-w),.14*(1-w));
-      lU.wrist.rotation.set(0,-.18*(1-w),.18*(1-w));
+      // Smooth return of palm and rotations to exact idle GRIP_L.ak47 (zero drift at u=1)
+      const w=ease(win(u,.84,1)),iw=1-w;
+      _akTargetPalm.lerpVectors(_akBoltWorld,_akIdlePalm,w);
+      _placeLeftPalm(
+        lU,_akTargetPalm,
+        0,-.14*iw,.14*iw,
+        0,-.18*iw,.18*iw,
+        adsOff
+      );
     }
-    armL.position.y-=.012*ads;
 
     // Right arm locked solidly on grip with subtle counter-roll during reload
     const rwRoll=-.14*tilt+(stageIdx===2?.12:0);
     rU.wrist.rotation.set(.08*tilt,0,rwRoll);
     armR.rotation.set(gR[3]+kick*.025,0,0);
-    armR.position.set(gR[0],gR[1]-.012*ads,gR[2]);
+    armR.position.set(gR[0],gR[1]-adsOff,gR[2]);
 
     _rlOut.stage=stage;_rlOut.stageIdx=stageIdx;_rlOut.stageU=stageU;
     _rlOut.tilt=tilt;_rlOut.pr=_rlPhys.gunP;_rlOut.pz=_rlPhys.gunR;_rlOut.py=_rlPhys.gunY;_rlOut.tap=tap;
@@ -4386,15 +4428,7 @@ function applyReloadAnim(dt,relTime,dur,id,kind,pistol,M,mag,bolt,ads,kick,pump,
     return _rlOut;
   }
 
-  if(relTime>0&&!reloadSrc&&AC){
-    const was=u,now=was+dt/dur;
-    for(const[at,fq,v]of asArr(q.s)){
-      if(was<at&&now>=at){
-        clack(fq,v);
-        if(v>1.1)hiss('lowpass',800,.3,.09);
-      }
-    }
-  }
+  // Stage audio cues are owned by ReloadController -> SoundManager (avoids double-triggered cues).
 
   let tilt=0,tPr=0,tPz=0,tPy=0,tap=0,lift=0,rh=0,drop=0,rock=0,travel=0,open_=0,tCamP=0,tCamR=0;
   let stage='idle',stageIdx=-1,stageU=0;
@@ -4611,15 +4645,19 @@ if(isBR()&&zone.active&&playing()){
       life=Math.max(0,life-zp.dmg);hurtT=.6;thud();health();
       note('Outside safe zone! (-'+zp.dmg+' HP)');
       if(life<=0){
-        life=0;down=999;spec.active=true;spec.idx=0;heal=0;rel=burst=0;reloadCtrl.cancel('death');reloadSrc?.stop();reloadSrc=null;resetParts();
+        life=0;down=999;spec.active=true;spec.idx=0;heal=0;burst=0;reloadCtrl.cancel('death');resetParts();
         updateSpectatorUI();
-        net.send({type:'kill',room:net.room,killId:(net.id||'p')+'_z_'+(++killSeq),victimId:net.id,attackerId:null,victimName:net.username,attackerName:'The Zone',headshot:false,weaponId:''});
+        net.send({type:'kill',roomId:net.room,room:net.room,killId:(net.id||'p')+'_z_'+(++killSeq),victimId:net.id,attackerId:null,victimName:net.username,attackerName:'The Zone',headshot:false,weapon_id:'',weaponId:''});
         checkOnlineMatchEnd();
       }
     }
   }else zone.dmgTimer=0;
 }
-if(down>0&&!spec.active){down-=dt;for(const k in K)K[k]=false;fire=trig=false;if(down<=0)revive()}
+if(down>0||spec.active){
+  for(const k in K)K[k]=false;fire=trig=false;aim=false;
+  if(reloadCtrl.isActive())reloadCtrl.cancel('death');
+  if(!spec.active){down-=dt;if(down<=0)revive()}
+}
 moveNow=!!(K.KeyW||K.KeyS||K.KeyA||K.KeyD);bloom*=Math.exp(-dt*(moveNow?5:cr>.5?15:10));
 near=-1;let nd=2;drops.forEach((d,i)=>{if(d.w<0)return;if((d.t-=dt)<=0)return clearDrop(i);const q=Math.hypot(P.x-d.m.position.x,P.z-d.m.position.z);if(q<nd){nd=q;near=i}});
 {const t=near<0?'':'E — pick up '+(drops[near].kind==='ammo'?'Ammo Pack':drops[near].kind==='heal'?'Medkit':G[drops[near].w][0]);if($('use').textContent!==t)$('use').textContent=t}
@@ -4631,23 +4669,25 @@ o.position.set(x,hy+.5,z);o.rotation.set(0,performance.now()/700,0);o.scale.setS
 if((radarT-=dt)<=0){radarT=.1;radar()}
 const f=(K.KeyW?1:0)-(K.KeyS?1:0),s=(K.KeyD?1:0)-(K.KeyA?1:0),moving=f||s,low=K.KeyC||K.ControlLeft||K.ControlRight;
 const W_CUR=getW(a.weaponId);
-// Sprint cancel during reload
+// Sprint cancel and shell fire-interrupt BEFORE stepping reloadCtrl (single source of truth)
 if(reloadCtrl.isActive()&&K.ShiftLeft&&!low&&f>0&&!aim)reloadCtrl.cancel('sprint');
-// Shell shotgun fire-interrupt during reload
 if(reloadCtrl.isActive()&&W_CUR.reloadType==='shell'&&a.ammo>0&&(fire||trig))reloadCtrl.cancel('fire');
-rel=reloadCtrl.isActive()?reloadCtrl.getRemaining():0;
-const run=K.ShiftLeft&&!low&&f>0&&!aim&&!fire&&!rel;
+const rlSp=reloadCtrl.update(dt,a,W_CUR);
+const rlActive=reloadCtrl.isActive();
+const rlDur=rlActive?Math.max(.05,reloadCtrl.totalDur):dur;
+const rlRem=rlActive?reloadCtrl.getRemaining():0;
+const run=K.ShiftLeft&&!low&&f>0&&!aim&&!fire&&!rlActive;
 const sp=((low||heal?2.6:aim?3:5+4.4*mom)*(1-land*2.5))*dt/(Math.hypot(f,s)||1),sin=Math.sin(P.yaw),cos=Math.cos(P.yaw);
 const fm=f<0?.6:1,sm=.76,step=P.vy<=0?.55:0,oldPx=P.x,oldPz=P.z,nx=P.x+(s*sm*cos-f*fm*sin)*sp,nz=P.z+(-f*fm*cos-s*sm*sin)*sp;if(!blocked(nx,P.z,P.y+step,.4))P.x=nx;if(!blocked(P.x,nz,P.y+step,.4))P.z=nz;
 if(dt>.0001){P.vx=(P.x-oldPx)/dt;P.vz=(P.z-oldPz)/dt}else{P.vx=0;P.vz=0}
 let ground=H(P.x,P.z);for(const b of asArr(boxes))if(P.x>b.min.x-.4&&P.x<b.max.x+.4&&P.z>b.min.z-.4&&P.z<b.max.z+.4&&P.y+(P.vy<=0?.55:0)>=b.max.y-.05)ground=Math.max(ground,b.max.y);
 if(K.Space&&!low&&P.y<=ground+.001)P.vy=6;P.vy-=17*dt;P.y+=P.vy*dt;if(P.y<=ground||(P.vy<=0&&P.y-ground<.2)){if(fall<-4)land=Math.min(.14,-fall*.014);P.y=ground;P.vy=0}fall=P.vy;land*=Math.exp(-7*dt);
-mom+=((run?1:0)-mom)*(1-Math.exp(-(run?5:rel||aim?22:11)*dt));cueT-=dt;
-if(aim!==prevAimState){prevAimState=aim;if(playing()&&!down)soundManager.playFoley(aim?'ads_in':'ads_out',{vol:.72})}
-const k=r=>1-Math.exp(-r*dt);ads+=((aim&&!rel&&W_CUR.fireMode!=='melee'?1:0)-ads)*k(W_CUR.category==='sr'?10:W_CUR.slot===1?19:14);spr+=((run?1:0)-spr)*k(run?9:16);mv+=((moving?1:0)-mv)*k(10);cr+=((low?1:0)-cr)*k(12);cool-=dt;flashT-=dt;hitT-=dt;
+mom+=((run?1:0)-mom)*(1-Math.exp(-(run?5:rlActive||aim?22:11)*dt));cueT-=dt;
+if(aim!==prevAimState){prevAimState=aim;if(playing()&&!down&&!spec.active)soundManager.playFoley(aim?'ads_in':'ads_out',{vol:.72})}
+const k=r=>1-Math.exp(-r*dt);ads+=((aim&&!rlActive&&W_CUR.fireMode!=='melee'?1:0)-ads)*k(W_CUR.category==='sr'?10:W_CUR.slot===1?19:14);spr+=((run?1:0)-spr)*k(run?9:16);mv+=((moving?1:0)-mv)*k(10);cr+=((low?1:0)-cr)*k(12);cool-=dt;flashT-=dt;hitT-=dt;
 const isMelee=W_CUR.fireMode==='melee'||W_CUR.fireMode==='shield';
-if(trig&&!isMelee&&!a.ammo&&!a.needsChamber){trig=false;soundManager.playWeaponSound(W_CUR,'dry',{vol:.9});reload()}
-if(!rel&&!sw&&!heal&&!down&&spr<.35&&cool<=0&&(isMelee?trig:a.needsChamber?trig:(a.ammo&&(burst||(fire&&(W_CUR.fireMode==='auto'||trig)))))){
+if(trig&&!isMelee&&!a.ammo&&!a.needsChamber&&!down&&!spec.active){trig=false;soundManager.playWeaponSound(W_CUR,'dry',{vol:.9});reload()}
+if(!rlActive&&!sw&&!heal&&!down&&!spec.active&&spr<.35&&cool<=0&&(isMelee?trig:a.needsChamber?trig:(a.ammo&&(burst||(fire&&(W_CUR.fireMode==='auto'||trig)))))){
   if(W_CUR.fireMode==='burst'&&!burst)burst=3;
   trig=false;cam.position.set(P.x,P.y+1.65-.65*cr,P.z);cam.rotation.set(P.pit,P.yaw,0);cam.updateMatrixWorld();shoot();
   if(burst&&--burst)cool=.07;
@@ -4664,12 +4704,8 @@ const stride=mv*h*(1-cr*.5),vx=Math.sin(bob/2)*(.01+.028*spr)*stride,vy=-Math.ab
 const dip=(Math.abs((low?1:0)-cr)*.06+.014*cr+Math.max(-.045,Math.min(.055,jl*.011)))*h;
 const draw=sw/swDur,dr=draw*draw,settle=Math.sin(draw*Math.PI)*.05;
 const fireInt=60/Math.max(30,W_CUR.rpm||600);
-const p=(kind==='shell'||kind==='sniper')&&cool>0&&!rel?win(1-cool/fireInt,.2,.85):0,cyc=Math.sin(Math.PI*p);
+const p=(kind==='shell'||kind==='sniper')&&cool>0&&!rlActive?win(1-cool/fireInt,.2,.85):0,cyc=Math.sin(Math.PI*p);
 const pump=kind==='shell'?cyc:0,cycling=kind==='sniper'&&p>0,M=models[a.i];
-const rlSp=reloadCtrl.update(dt,a,W_CUR);
-const rlDur=reloadCtrl.isActive()?Math.max(.05,reloadCtrl.totalDur):dur;
-const rlRem=reloadCtrl.isActive()?reloadCtrl.getRemaining():0;
-rel=rlRem;
 // Preserve exact verified AK-47 front-lug hinge kinematics; animate dedicated 3D rigs via ReloadController.applyToRig()
 let rl;
 if(activeCustomVm&&customVmRoot.visible){
@@ -4693,7 +4729,7 @@ const flatRot=1-ads;viewmodelRoot.rotation.set(
 );
 for(const m of asArr(skinMat(id)))m.envMapRotation.y=P.yaw;
 muzzleLight.intensity=flashT>0?2.5:0;
-{const g=Math.round(6+spread(D,W_CUR)*260);if(g!==gapPx){gapPx=g;$('x').style.setProperty('--g',g+'px')}}flash.visible=flashT>0;const scoped=adsFov<30&&ads>.85;viewmodelRoot.visible=!scoped&&!down&&playing();$('scope').classList.toggle('on',scoped&&playing());
+{const g=Math.round(6+spread(D,W_CUR)*260);if(g!==gapPx){gapPx=g;$('x').style.setProperty('--g',g+'px')}}flash.visible=flashT>0;const scoped=adsFov<30&&ads>.85;viewmodelRoot.visible=!scoped&&!down&&!spec.active&&playing();$('scope').classList.toggle('on',scoped&&!down&&!spec.active&&playing());
 
 updateRTLight(dt);
 
@@ -4867,7 +4903,7 @@ function renderFrame(dtMs){
 function loop(t){
   try{
     if(cfg.cap){if(t<next-2)return;next=Math.max(next+1000/60,t)}
-    const dtMs=last?t-last:16.7,dt=Math.min(dtMs/1000,.05);last=t;
+    const dtMs=last?Math.max(0,Math.min(100,t-last)):16.7,dt=Math.max(0,Math.min(dtMs/1000,.05));last=t;
     const isMenuBg=state==='main'||state==='play-menu'||(gfxOpen&&(gfxReturnState==='main'||gfxReturnState==='play-menu'));
     if(!ready){update(dt);updateMenuCam(0)}
     else if(playing())update(dt);
@@ -4879,7 +4915,7 @@ function loop(t){
       if(netTickAcc>=NET_TICK_SEC){
         netTickAcc=Math.min(netTickAcc-NET_TICK_SEC,NET_TICK_SEC);
         net.send({
-          type:'state',room:net.room,id:net.id,seq:++netStateSeq,username:net.username,op:cfg.op||0,team:myTeam,
+          type:'state',roomId:net.room,room:net.room,id:net.id,seq:++netStateSeq,username:net.username,op:cfg.op||0,team:myTeam,
           pos:{x:+P.x.toFixed(2),y:+P.y.toFixed(2),z:+P.z.toFixed(2)},
           vel:{x:+P.vx.toFixed(2),y:+P.vy.toFixed(2),z:+P.vz.toFixed(2)},
           yaw:+P.yaw.toFixed(3),pit:+P.pit.toFixed(3),
